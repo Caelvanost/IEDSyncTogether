@@ -1,60 +1,44 @@
-# IED slot-override integration
+# IED slot-override integration — ARCHIVE HISTORIQUE
 
-IEDSyncTogether deliberately does not modify Skyrim Together inventories. It
-publishes a small C ABI that tells IED whether a given remote-proxy slot must
-be empty or must use a specific form already present in that proxy inventory.
+> **Statut : ABANDONNÉ / NON ACTIF.**
+>
+> Ce document décrit une tentative historique de patch d'Immersive Equipment Displays 1.7.4. Elle ne fait **pas** partie de l'architecture v0.10.x. Le projet ne dispose pas d'un environnement suffisamment reproductible pour reconstruire IED de façon fiable ; les releases IEDSyncTogether doivent utiliser **IED stock**. Ne pas appliquer ce patch comme procédure de développement actuelle.
+>
+> Source de vérité actuelle : [ARCHITECTURE.md](ARCHITECTURE.md), [DECISIONS.md](DECISIONS.md#adr-009--patcher-ied-pour-un-override-par-proxy) et [STATUS.md](STATUS.md).
 
-Released IED 1.7.4 exposes slot reads, but no per-actor slot override. The
-companion source patch in `integration/ied-dev/ied-sync-together.patch` adds
-that missing query at the selection boundary in `IEquipment::SelectSlotItem`.
-IED keeps responsibility for model loading, nodes, transforms and candidate
-lifetime; the synchronized owner selection intentionally takes precedence over
-the remote proxy's NPC item filters.
+Le contenu ci-dessous est conservé sans suppression pour comprendre l'expérimentation et éviter de la répéter sans nouvelle justification.
 
-## ABI
+---
 
-`IEDST_QuerySlotOverride(actorFormID, slotIndex, outFormID)` returns:
+IEDSyncTogether avait exploré une petite ABI C permettant à IED de demander si un slot d'un proxy distant devait être vide ou utiliser un formulaire spécifique déjà présent.
 
-- `0`: the actor is not a synchronized remote proxy; use normal IED behavior.
-- `1`: the authoritative remote slot is empty; select no item.
-- `2`: select `outFormID` if it exists in IED's candidates, otherwise select
-  no item.
+L'API historique était `IEDST_QuerySlotOverride(actorFormID, slotIndex, outFormID)` avec :
+- `0` : acteur non distant ;
+- `1` : slot autoritatif vide ;
+- `2` : formulaire autoritatif.
 
-The ABI is declared in `include/IEDSyncTogether/Interface.h`. It is intentionally
-C-only at the DLL boundary, so the two plugins do not share C++ objects or
-allocator ownership.
+Le patch expérimental associé est conservé sous `integration/ied-dev/ied-sync-together.patch` et le bridge sous `integration/ied-dev/IEDSyncTogetherBridge.h`.
 
-## Applying to ied-dev
+## Pourquoi cette piste a été abandonnée
 
-From an `ied-dev` checkout:
+IED 1.7.4 expose publiquement la lecture des slots mais pas d'override par acteur correspondant au besoin. Un patch source pouvait techniquement ajouter ce point d'extension, mais la chaîne de build IED n'est pas reproductible de façon suffisamment fiable dans ce projet.
 
-```powershell
-git apply C:\Users\chaos\Documents\Mods\IEDSyncTogether\integration\ied-dev\ied-sync-together.patch
-```
+Une release dépendant d'un DLL IED recompilé serait donc fragile et non maintenable.
 
-The standalone `IEDSyncTogetherBridge.h` next to the patch is also provided for
-review. A production release should use a build of IED containing this patch,
-or an upstream equivalent. Without it, the synchronization DLL operates in
-diagnostic mode; the INI fallback can hide all IED clones on remote proxies.
+## Architecture qui l'a remplacée
 
-## STR messaging transport
+La branche v0.10.x :
+- utilise IED stock ;
+- crée les displays autoritatifs via l'API Papyrus Custom Item ;
+- isole les displays parasites des proxies directement au scenegraph ;
+- laisse les NPC ordinaires fonctionner normalement.
 
-IEDSyncTogether v0.3.1 defaults to `Transport=STR`. It dynamically loads
-`STRPluginMessagingAPI.dll`, registers the channel
-`chaos.ied_sync_together.slots.v1`, and sends the authoritative IED slot state
-through the STR plugin-messaging layer.
+## Autres éléments historiques liés
 
-In that default profile, IEDSyncTogether does not bind an Internet UDP port and
-does not require router port forwarding. It also sets `RequireStrBridge=1`, so
-the STRPM transport is accepted only when `STR_QueryPluginMessagingDiagnostics`
-reports the `StrBridge` backend active. The previous IEDSyncTogether UDP
-transport is still present as `Transport=UDP` or as an explicit fallback for
-diagnostics and older test setups.
+`include/IEDSyncTogether/Interface.h` et l'export `IEDST_QuerySlotOverride` existent encore. Dans v0.10.2, l'export retourne `kNotRemote` et n'est pas le mécanisme actif. Leur suppression éventuelle doit faire l'objet d'un audit de compatibilité.
 
-## Safety properties
+## Ancien contexte transport
 
-- No item is added, removed, equipped or unequipped.
-- A form is selected only when it already exists in IED's candidate set.
-- Unknown actors keep normal IED behavior.
-- An unresolved cross-client form identity produces an empty slot rather than
-  falling back to an arbitrary NPC inventory item.
+Les premières versions associées à cette intégration décrivaient aussi `Transport=STR`, un fallback UDP et un INI. Ces éléments appartiennent à l'ancienne architecture `Config/StrTransport/UdpTransport/SyncService`, aujourd'hui hors du graphe CMake actif.
+
+Voir [KNOWN_ISSUES.md](KNOWN_ISSUES.md) pour les fichiers obsolètes encore présents.

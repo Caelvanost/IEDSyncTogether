@@ -1,9 +1,22 @@
 /build/
 /package/
+/dist/
 *.zip
 *.7z
 *.rar
 *.log
 .vs/
 .vscode/
+.idea/
 CMakeUserPresets.json
+
+# Outils/assistants locaux — ne jamais versionner leurs états/authentifications
+/.codex/
+/.chatgpt/
+
+# Secrets et configuration locale
+.env
+.env.*
+*.pem
+*.pfx
+*.p12
